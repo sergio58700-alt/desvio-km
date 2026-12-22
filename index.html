@@ -277,7 +277,7 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-analise-pro</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-registro</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -328,6 +328,13 @@ async function api(caminho,op,ms){
   return r;
 }
 async function rpc(nome,corpo){const r=await api('/rest/v1/rpc/'+nome,{method:'POST',body:JSON.stringify(corpo||{})});return r}
+/* Mostra o motivo real que o banco devolveu, em vez de um erro genérico:
+   é essa mensagem que diz se foi permissão, campo obrigatório ou rede. */
+async function erroApi(r,padrao){
+  const d=await r.json().catch(()=>({}));
+  const detalhe=[d.message,d.details,d.hint,d.error].filter(Boolean).join(' — ');
+  return padrao+(detalhe?' ('+detalhe+')':'')+' [código '+r.status+']';
+}
 
 async function primeiroAcesso(cpf,emailGerado){
   const r=await fetch(SUPABASE_URL+'/auth/v1/signup',{method:'POST',headers:{apikey:CHAVE,'Content-Type':'application/json'},body:JSON.stringify({email:emailGerado,password:SENHA_PADRAO})});
@@ -938,12 +945,14 @@ async function enviar(e){
     const caminho=pessoa.id+'/'+Date.now()+'.jpg';
     const up=await api('/storage/v1/object/desvio-fotos/'+caminho.split('/').map(encodeURIComponent).join('/'),
       {method:'POST',headers:{'Content-Type':foto.type||'image/jpeg'},body:foto},45000);
-    if(!up.ok)throw new Error('Não consegui enviar a foto. Tente de novo.');
-    const r=await api('/rest/v1/desvio_apontamentos',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({
+    if(!up.ok)throw new Error(await erroApi(up,'Não consegui enviar a foto. Tente de novo.'));
+    const r=await api('/rest/v1/desvio_apontamentos',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
       pessoa_id:pessoa.id,placa:$('placa').value.trim().toUpperCase()||null,km_painel:km,
       motivo:motivoSel,observacao:$('obs').value.trim()||null,foto_path:caminho,
       latitude:loc?.latitude??null,longitude:loc?.longitude??null,localizacao:loc?.localizacao??null})});
-    if(!r.ok)throw new Error('Não consegui salvar o apontamento. Tente de novo.');
+    if(!r.ok)throw new Error(await erroApi(r,'Não consegui salvar o apontamento. Tente de novo.'));
+    const salvo=await r.json().catch(()=>[]);
+    if(!Array.isArray(salvo)||!salvo.length)throw new Error('O banco não confirmou o apontamento. Tente de novo e me mande print desta mensagem.');
     // limpa tudo e volta pronto para o próximo
     $('formDesvio').reset();motivoSel='';
     [...$('motivos').children].forEach(b=>b.classList.remove('sel'));
@@ -1078,9 +1087,11 @@ async function salvarKm(id){
   const km=parseFloat($('km-'+id).value.trim().replace(/\./g,'').replace(',','.'));
   if(!km||isNaN(km)||km<=0){alert('Digite o km que você leu na foto.');return}
   carregando('Salvando km...');
-  const r=await api('/rest/v1/desvio_apontamentos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({km_painel:km,atualizado_em:new Date().toISOString()})});
+  const r=await api('/rest/v1/desvio_apontamentos?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({km_painel:km,atualizado_em:new Date().toISOString()})});
   carregando('');
-  if(!r.ok){alert('Não consegui salvar o km.');return}
+  if(!r.ok){alert(await erroApi(r,'Não consegui salvar o km.'));return}
+  const salvoKm=await r.json().catch(()=>[]);
+  if(!Array.isArray(salvoKm)||!salvoKm.length){alert('O banco não confirmou o km salvo. Me mande print desta mensagem.');return}
   alert('Km registrado no apontamento.');
   carregarApontamentos();
 }
@@ -1089,9 +1100,11 @@ async function analisar(id,status){
   if(status==='recusado'){const m=prompt('Motivo da recusa:');if(m===null)return;corpo.motivo_recusa=m}
   if(status==='precisa_explicacao'){const m=prompt('O que o motorista precisa explicar?');if(m===null)return;corpo.pedido_explicacao=m}
   carregando('Salvando...');
-  const r=await api('/rest/v1/desvio_apontamentos?id=eq.'+id,{method:'PATCH',body:JSON.stringify(corpo)});
+  const r=await api('/rest/v1/desvio_apontamentos?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(corpo)});
   carregando('');
-  if(!r.ok){alert('Não consegui salvar.');return}
+  if(!r.ok){alert(await erroApi(r,'Não consegui salvar.'));return}
+  const salvoAn=await r.json().catch(()=>[]);
+  if(!Array.isArray(salvoAn)||!salvoAn.length){alert('O banco não confirmou a análise. Me mande print desta mensagem.');return}
   carregarApontamentos();
 }
 function relatorio(){
