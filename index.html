@@ -120,6 +120,14 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
 .rel-barra i{display:block;height:100%;background:var(--laranja);border-radius:999px}
 .rel-linha b{min-width:28px;text-align:right;color:var(--texto)}
 @media(max-width:520px){.kpis{grid-template-columns:1fr 1fr}.apont .kmbox b{font-size:16px}}
+.filtros>div{min-width:0}.filtros input,.filtros select{min-width:0}
+.periodo{display:flex;gap:6px;align-items:center}.periodo input{flex:1;min-width:0;padding:12px 6px}
+@media(max-width:640px){.filtros{grid-template-columns:1fr}.filtros .periodo-wrap{grid-column:1/-1}}
+.passos{display:flex;gap:6px;margin:14px 0 4px}
+.passo{flex:1;text-align:center;background:var(--input);border:1px solid var(--borda);border-radius:12px;padding:10px 4px;font-size:13px;font-weight:700;color:var(--muted)}
+.passo b{display:flex;align-items:center;justify-content:center;width:26px;height:26px;margin:0 auto 5px;border-radius:50%;background:var(--laranja);color:#fff;font-size:14px}
+.dica{background:rgba(242,101,34,.10);border:1px solid var(--borda);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
+.erro-carga{background:var(--erro-bg);color:var(--erro);padding:12px;border-radius:10px;margin-top:12px;font-weight:600}
 </style>
 </head>
 <body>
@@ -174,10 +182,16 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
       <div class="secao" id="secao-apontar">
         <div class="card">
           <h2>Apontar desvio de km</h2>
-          <p class="muted">Saiu da rota? Aponte aqui: foto do painel, km, motivo e observação.</p>
+          <p class="muted">Saiu da rota? É rapidinho, em 3 passos:</p>
+          <div class="passos">
+            <div class="passo"><b>1</b>Foto do painel</div>
+            <div class="passo"><b>2</b>Confira o km</div>
+            <div class="passo"><b>3</b>Motivo e enviar</div>
+          </div>
           <button class="grande" id="btnAbrirForm" onclick="abrirForm()">📷 Apontar desvio de km</button>
           <form id="formDesvio" style="display:none" onsubmit="enviar(event)">
             <label>1. Foto do painel / tacógrafo</label>
+            <div class="dica">📸 Tire a foto de frente, com o display inteiro aparecendo. Se o km não ler sozinho, pode enviar sem preencher: a foto fica salva.</div>
             <button type="button" class="grande" id="btnCamera" style="margin-top:0" onclick="abrirCamera()">📷 Tirar foto do painel</button>
             <button type="button" class="secundario grande" id="btnGaleria" style="width:100%;margin-top:10px" onclick="abrirGaleria()">🖼️ Pegar foto da galeria</button>
             <input type="file" id="foto" accept="image/*" capture="environment" style="display:none" onclick="antesDaCamera()" onchange="previewFoto()">
@@ -187,14 +201,14 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
             <label>2. Km que está no painel (se não ler, pode enviar sem)</label>
             <input id="km" inputmode="decimal" placeholder="Ex.: 452310" oninput="this.dataset.ocr=''">
             <div class="muted" id="kmAviso" style="display:none;margin-top:6px"></div>
-            <label>3. Motivo do desvio</label>
+            <label>3. Motivo do desvio (toque em um)</label>
             <div class="motivos" id="motivos"></div>
-            <label>Placa do veículo</label>
+            <label>Placa do veículo (já vem preenchida)</label>
             <input id="placa" placeholder="ABC1D23" style="text-transform:uppercase">
             <label>4. Observação</label>
             <textarea id="obs" rows="3" placeholder="Conte o que aconteceu (opcional)"></textarea>
             <div class="erro" id="erroEnvio"></div>
-            <button class="grande" id="btnEnviar">Enviar apontamento</button>
+            <button class="grande" id="btnEnviar">✓ Enviar apontamento</button>
             <button type="button" class="secundario" style="width:100%;margin-top:10px" onclick="fecharForm(true)">Cancelar</button>
           </form>
         </div>
@@ -202,8 +216,14 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
 
       <div class="secao" id="secao-meus">
         <div class="card">
-          <h2>Meus apontamentos</h2>
-          <p class="muted">Toque num apontamento para ver os detalhes.</p>
+          <div class="lista-topo">
+            <h2>Meus apontamentos</h2>
+            <span class="contagem" id="contagemMeus"></span>
+          </div>
+          <p class="muted" style="margin:4px 0 0">Toque num apontamento para ver os detalhes e o andamento.</p>
+          <div class="acoes" style="margin-top:12px">
+            <button class="secundario" onclick="carregarApontamentos()">↻ Atualizar lista</button>
+          </div>
           <div id="meus"></div>
         </div>
       </div>
@@ -215,6 +235,7 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
               <h2>Análise de desvios</h2>
               <p class="muted" style="margin:4px 0 0">Apontamentos dos motoristas, com foto, km e localização.</p>
             </div>
+            <button class="secundario" onclick="carregarApontamentos()">↻ Atualizar</button>
           </div>
           <div class="kpis" id="kpisAnalise"></div>
           <div class="filtros">
@@ -229,8 +250,8 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
               <option value="precisa_explicacao">Precisa de explicação</option>
               <option value="km_nao_lido">Km não lido</option>
             </select></div>
-            <div><label>Período</label>
-              <div style="display:flex;gap:6px;align-items:center">
+            <div class="periodo-wrap"><label>Período</label>
+              <div class="periodo">
                 <input type="date" id="fDe" onchange="renderAnalise()">
                 <span class="muted">até</span>
                 <input type="date" id="fAte" onchange="renderAnalise()">
@@ -277,7 +298,7 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-registro</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-pro2</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -958,8 +979,13 @@ async function enviar(e){
     [...$('motivos').children].forEach(b=>b.classList.remove('sel'));
     $('fotoPreview').removeAttribute('src');$('fotoPreview').style.display='none';$('placa').value=pessoa.placa||'';$('kmAviso').style.display='none';$('avisoFoto').style.display='none';$('km').dataset.ocr='';ocrSeq++;fotoEnvio=null;fotoPromise=null;limparRascunho();
     fecharForm();carregando('');
-    alert('Apontamento enviado! Acompanhe em "Meus apontamentos".');
-    carregarApontamentos();
+    await carregarApontamentos();
+    const apareceu=apontamentos.some(a=>a.id===salvo[0].id);
+    const btnMeus=document.querySelector('aside nav button[data-secao="meus"]');
+    if(btnMeus)mostrarSecao('meus',btnMeus);
+    alert(apareceu
+      ?'✅ Apontamento registrado! Ele já está na sua lista, em análise.'
+      :'O apontamento foi salvo no banco, mas não apareceu na lista. Me mande print desta mensagem para eu verificar a permissão de leitura.');
   }catch(err){carregando('');erro(err.message)}
   $('btnEnviar').disabled=false;
 }
@@ -975,10 +1001,13 @@ async function responder(id){
 }
 
 /* ---------- Listas ---------- */
+let erroCarga='';
 async function carregarApontamentos(){
   const r=await api('/rest/v1/desvio_apontamentos?select=*,desvio_pessoas(nome,cpf)&order=criado_em.desc&limit=500');
-  apontamentos=r.ok?await r.json():[];
+  if(r.ok){apontamentos=await r.json();erroCarga=''}
+  else{apontamentos=[];erroCarga=await erroApi(r,'Não consegui carregar os apontamentos.')}
   renderMeus();renderAnalise();
+  return !erroCarga;
 }
 function cartaoBase(a,comNome){
   return `<div class="muted">${dataHora(a.criado_em)}${comNome?' · '+esc(a.desvio_pessoas?.nome||''):''}${a.placa?' · Placa '+esc(a.placa):''}</div>
@@ -990,10 +1019,35 @@ function cartaoBase(a,comNome){
 }
 function renderMeus(){
   const meus=apontamentos.filter(a=>a.pessoa_id===pessoa.id);
-  $('meus').innerHTML=meus.length?meus.map(a=>`<div class="item ${a.status}"><div class="cabecalho" onclick="this.parentElement.classList.toggle('aberto')">${cartaoBase(a,false)}</div><div class="detalhe">
-    ${a.status==='precisa_explicacao'?`<label>Sua explicação</label><textarea id="resp-${a.id}" rows="3"></textarea>
-    <button onclick="responder('${a.id}')">Enviar explicação</button>`:''}
-  </div></div>`).join(''):'<p class="muted">Nenhum apontamento ainda.</p>';
+  $('contagemMeus').textContent=meus.length+(meus.length===1?' apontamento':' apontamentos');
+  if(erroCarga){$('meus').innerHTML=`<div class="erro-carga">⚠️ ${esc(erroCarga)}<br>Toque em Atualizar lista para tentar de novo.</div>`;return}
+  $('meus').innerHTML=meus.length?meus.map(a=>{
+    const km=Number(a.km_painel);
+    return `<div class="apont ${a.status}">
+    <div class="cabecalho" onclick="this.parentElement.classList.toggle('aberto')">
+      <div class="quem">
+        <div class="nome">${esc(a.motivo)}</div>
+        <div class="sub">${dataHora(a.criado_em)}${a.placa?' · '+esc(a.placa):''}</div>
+        <span class="pilula ${a.status}">${STATUS[a.status]}</span>
+      </div>
+      <div class="kmbox">${km>0?`<b>${km.toLocaleString('pt-BR')}</b><span>km painel</span>`:'<b class="naolido">não lido</b><span>foto salva</span>'}</div>
+      <div class="seta">▾</div>
+    </div>
+    <div class="detalhe">
+      <div class="info-grid">
+        <div class="info"><span>Data e hora</span><b>${dataHora(a.criado_em)}</b></div>
+        <div class="info"><span>Placa</span><b>${esc(a.placa||'-')}</b></div>
+        <div class="info"><span>Motivo</span><b>${esc(a.motivo)}</b></div>
+        <div class="info"><span>Km do painel</span><b>${km>0?km.toLocaleString('pt-BR'):'Não lido — foto salva para análise'}</b></div>
+      </div>
+      ${a.observacao?`<div class="obs-box"><span class="muted">Sua observação</span><br>${esc(a.observacao)}</div>`:''}
+      ${a.status==='recusado'&&a.motivo_recusa?`<div class="obs-box"><span class="muted">Motivo da recusa</span><br>${esc(a.motivo_recusa)}</div>`:''}
+      ${a.pedido_explicacao?`<div class="obs-box"><span class="muted">Pedido de explicação</span><br>${esc(a.pedido_explicacao)}</div>`:''}
+      ${a.resposta_motorista?`<div class="obs-box"><span class="muted">Sua resposta</span><br>${esc(a.resposta_motorista)}</div>`:''}
+      ${a.status==='precisa_explicacao'?`<label>Sua explicação</label><textarea id="resp-${a.id}" rows="3" placeholder="Conte o que aconteceu"></textarea>
+      <button onclick="responder('${a.id}')">Enviar explicação</button>`:''}
+    </div></div>`;
+  }).join(''):'<div class="vazio"><b>Nenhum apontamento ainda</b>Quando você enviar um desvio, ele aparece aqui com o andamento.</div>';
 }
 function filtrados(){
   const busca=$('fBusca').value.toLowerCase(),st=$('fStatus').value,de=$('fDe').value,ate=$('fAte').value;
@@ -1032,6 +1086,7 @@ function renderAnalise(){
     kpi('km_nao_lido','Km não lido',naoLidos);
   const lista=filtrados();
   $('contagemAnalise').textContent=lista.length+(lista.length===1?' apontamento':' apontamentos');
+  if(erroCarga){$('listaAnalise').innerHTML=`<div class="erro-carga">⚠️ ${esc(erroCarga)}<br>Toque em Atualizar para tentar de novo.</div>`;return}
   $('listaAnalise').innerHTML=lista.length?lista.map(a=>{
     const km=Number(a.km_painel);
     const loc=a.latitude!=null
