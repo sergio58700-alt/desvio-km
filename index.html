@@ -125,7 +125,9 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
           <form id="formDesvio" style="display:none" onsubmit="enviar(event)">
             <label>1. Foto do painel / tacógrafo</label>
             <button type="button" class="grande" id="btnCamera" style="margin-top:0" onclick="abrirCamera()">📷 Tirar foto do painel</button>
+            <button type="button" class="secundario grande" id="btnGaleria" style="width:100%;margin-top:10px" onclick="abrirGaleria()">🖼️ Pegar foto da galeria</button>
             <input type="file" id="foto" accept="image/*" capture="environment" style="display:none" onclick="antesDaCamera()" onchange="previewFoto()">
+            <input type="file" id="fotoGaleria" accept="image/*" style="display:none" onclick="antesDaCamera()" onchange="previewFoto('fotoGaleria')">
             <div class="erro" id="avisoFoto" style="display:none"></div>
             <img id="fotoPreview" alt="Foto do painel">
             <label>2. Km que está no painel</label>
@@ -203,7 +205,7 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-display</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-galeria</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -399,9 +401,15 @@ function antesDaCamera(){
   // Tesseract carregado (só depois que a foto voltar) nem prévia grande
   aguardandoFoto=true;salvarRascunho();
 }
-async function previewFoto(){
-  const f=$('foto').files[0];
-  if(!f){aguardandoFoto=false;salvarRascunho();return} // voltou da câmera sem foto
+function abrirGaleria(){
+  // sem capture: o celular abre a galeria para escolher uma foto já tirada;
+  // o rascunho vai salvo antes, igual à câmera, para nada se perder
+  salvarRascunho();
+  $('fotoGaleria').click();
+}
+async function previewFoto(origem){
+  const f=$(origem||'foto').files[0];
+  if(!f){aguardandoFoto=false;salvarRascunho();return} // voltou sem foto
   receberFoto(f);
 }
 async function receberFoto(f){
@@ -410,7 +418,7 @@ async function receberFoto(f){
   fotoPromise=(async()=>{
     const comprimida=await comprimirFoto(f); // máx ~1280px/JPEG 0.7, já com prévia pequena
     fotoEnvio=comprimida;
-    $('foto').value=''; // solta o arquivo gigante da câmera; fica só o comprimido
+    $('foto').value='';$('fotoGaleria').value=''; // solta o arquivo gigante; fica só o comprimido
     aguardandoFoto=false;salvarRascunho();
     return comprimida;
   })();
