@@ -205,7 +205,7 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-galeria</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-cinza</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -600,6 +600,12 @@ function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
       v=d[i+2]*1.5; // canal azul sem corte, para o display recortado justo
     }else if(modo==='azul-display2'){
       v=(d[i+2]-20)*1.8; // canal azul um pouco mais forte, segunda tentativa
+    }else if(modo==='cinza'){
+      // display laranja com dígito escuro (foto de dia): o cinza com contraste
+      // lê exato, enquanto o canal azul apaga o dígito nesse display
+      v=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];v=(v-128)*1.45+128;
+    }else if(modo==='verde'){
+      v=(d[i+1]-40)*1.8; // canal verde: outra leitura do display laranja
     }else{
       v=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; // escala de cinza
       v=(v-128)*1.45+128;                      // contraste
@@ -723,9 +729,10 @@ async function lerKmDaFoto(file){
       if(dataOk&&+dataOk[1]<=31&&+dataOk[2]<=12)pontos+=2;
       if(/\bh\s*\d{3,6}\b/i.test(texto))pontos+=1;
       pistaPontos[rotacao]=(pistaPontos[rotacao]||0)+pontos;
-      // nas metades só aceita com contexto "km" (senão número de cabeça para
-      // baixo entra); no recorte central e na foto inteira, aceita sem "km"
-      km=extrairKm(texto,!!recorte&&recorte!=='centro');
+      // nos recortes só aceita com contexto "km": sem isso, leitura torta do
+      // display (ex.: 429561 de um 0295613) preenchia km errado e parava aqui.
+      // Na foto inteira, que vem depois, aceita sem "km" como último recurso.
+      km=extrairKm(texto,!!recorte);
       // km curto pode ser leitura truncada (perdeu o primeiro dígito): guarda
       // como reserva e continua tentando. Km acima de 999.999 é leitura errada
       // (ex.: 0281276 lido como 1281276) e nunca preenche o campo.
@@ -740,20 +747,22 @@ async function lerKmDaFoto(file){
     // da foto na rotação com pista mais forte de tacógrafo (só com pista >= 3).
     const deitada=bmp.width>=bmp.height;
     const fila=deitada?[
-      ['azul-display',0,'display','6'], // display amarelo recortado justo, canal azul
-      ['azul-display2',0,'display','6'],// mesmo recorte, azul um pouco mais forte
+      ['cinza',0,'display','6'],      // display laranja/dígito escuro, cinza c/ contraste
+      ['azul-display',0,'display','6'], // display amarelo/dígito laranja, canal azul
+      ['verde',0,'display','6'],      // display laranja, canal verde
+      ['azul-display2',0,'display','6'],// display amarelo, azul um pouco mais forte
       ['azul',0,'centro','6'],        // recorte central ampliado, canal azul + nitidez
       ['laranja-bin1',0,'centro','6'],// binarização nível 1 no recorte central
       ['laranja-forte',0],            // foto inteira, limiar forte
-      ['laranja',90],['laranja',270], // rotações
       ['metade0']
     ]:[
-      ['azul-display',90,'display','6'], // tacógrafo deitado: display girado
+      ['cinza',90,'display','6'],     // tacógrafo deitado: display girado, cinza
+      ['azul-display',90,'display','6'], // idem, canal azul
+      ['cinza',270,'display','6'],
       ['azul-display',270,'display','6'],
       ['laranja',90],['laranja',270], // rotações na foto inteira
       ['azul',0,'centro','6'],
-      ['laranja-bin1',0,'centro','6'],
-      ['metade0'],['metade1']
+      ['metade0']
     ];
     const maxPassadas=fraco?6:8;let passadas=0;
     for(const passo of fila){
