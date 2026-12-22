@@ -66,6 +66,60 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
 #cameraBarra button{width:auto;margin-top:8px}
 #btnTirarFoto{font-size:19px;padding:18px 30px;border-radius:999px}
 #btnCancelarCamera{background:transparent;color:#fff;border:1px solid #888;padding:16px 22px;border-radius:999px}
+/* Análise profissional: indicadores, filtros em grade e cartões completos,
+   nas mesmas cores do Maroso e compacto até clicar */
+.analise-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.analise-topo h2{margin:0;font-size:22px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.kpi{background:var(--input);border:1px solid var(--borda);border-top:4px solid var(--muted);border-radius:12px;padding:10px 6px;text-align:center;cursor:pointer;color:var(--texto);width:auto;margin:0}
+.kpi b{display:block;font-size:24px;line-height:1.1}
+.kpi span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kpi.em_analise{border-top-color:#e8a100}.kpi.aprovado{border-top-color:#1e9e57}
+.kpi.recusado{border-top-color:#d63a2f}.kpi.km_nao_lido{border-top-color:var(--laranja)}
+.kpi.ativo{outline:2px solid var(--laranja);outline-offset:-2px}
+.filtros{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:6px}
+.filtros .cheio{grid-column:1/-1}
+.lista-topo{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.lista-topo h2{margin:0}
+.contagem{font-weight:800;color:var(--teal);white-space:nowrap}
+.apont{border:1px solid var(--borda);border-left:6px solid #e8a100;border-radius:14px;padding:14px;margin-top:12px;background:var(--card)}
+.apont.aprovado{border-left-color:#1e9e57}.apont.recusado{border-left-color:#d63a2f}.apont.precisa_explicacao{border-left-color:var(--laranja)}
+.apont .cabecalho{display:flex;gap:12px;align-items:center;cursor:pointer}
+.avatar{flex:none;width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--laranja),#d94f12);color:#fff;font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center}
+.apont .quem{flex:1;min-width:0}
+.apont .nome{font-weight:900;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apont .sub{color:var(--muted);font-size:13px;margin-top:2px}
+.apont .kmbox{text-align:right;flex:none}
+.apont .kmbox b{display:block;font-size:19px}
+.apont .kmbox span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.apont .kmbox .naolido{color:var(--laranja);font-size:14px}
+.pilula{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;margin-top:6px}
+.pilula.em_analise{background:rgba(232,161,0,.16);color:#a87400}
+.pilula.aprovado{background:rgba(30,158,87,.15);color:#147a42}
+.pilula.recusado{background:rgba(214,58,47,.14);color:#c22e24}
+.pilula.precisa_explicacao{background:rgba(242,101,34,.16);color:#c74e16}
+html[data-theme="dark"] .pilula.em_analise{color:#f2c14e}html[data-theme="dark"] .pilula.aprovado{color:#4ade80}
+html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .pilula.precisa_explicacao{color:#ffa26b}
+.apont .seta{flex:none;color:var(--muted);font-size:18px;transition:transform .2s}
+.apont.aberto .seta{transform:rotate(180deg)}
+.apont .detalhe{display:none;margin-top:14px;border-top:1px solid var(--borda);padding-top:14px}
+.apont.aberto .detalhe{display:block}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.info{background:var(--input);border:1px solid var(--borda);border-radius:10px;padding:9px 12px;min-width:0}
+.info span{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.info b{font-size:15px;word-break:break-word}
+.obs-box{background:rgba(14,124,134,.09);border:1px solid var(--borda);border-radius:10px;padding:10px 12px;margin-top:10px}
+.apont .acoes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.apont .acoes button{width:100%;margin:0;padding:12px 4px;font-size:14px}
+.btn-foto{width:100%;margin-top:12px}
+.vazio{text-align:center;color:var(--muted);padding:28px 10px}
+.vazio b{display:block;font-size:17px;color:var(--texto);margin-bottom:4px}
+.rel-linha{display:flex;align-items:center;gap:10px;margin-top:8px}
+.rel-linha .rnome{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--texto);font-weight:600}
+.rel-barra{flex:2;height:10px;border-radius:999px;background:var(--borda);overflow:hidden}
+.rel-barra i{display:block;height:100%;background:var(--laranja);border-radius:999px}
+.rel-linha b{min-width:28px;text-align:right;color:var(--texto)}
+@media(max-width:520px){.kpis{grid-template-columns:1fr 1fr}.apont .kmbox b{font-size:16px}}
 </style>
 </head>
 <body>
@@ -156,28 +210,46 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
 
       <div class="secao" id="secao-analise">
         <div class="card">
-          <h2>Análise de desvios</h2>
-          <label>Buscar (motorista, placa ou motivo)</label>
-          <input id="fBusca" oninput="renderAnalise()">
-          <label>Status</label>
-          <select id="fStatus" onchange="renderAnalise()">
-            <option value="">Todos os status</option>
-            <option value="em_analise">Em análise</option>
-            <option value="aprovado">Aprovado</option>
-            <option value="recusado">Recusado</option>
-            <option value="precisa_explicacao">Precisa de explicação</option>
-          </select>
-          <label>De</label><input type="date" id="fDe" onchange="renderAnalise()">
-          <label>Até</label><input type="date" id="fAte" onchange="renderAnalise()">
-          <div class="acoes" style="margin-top:14px">
-            <button onclick="relatorio()">Relatório por motorista</button>
-            <button class="secundario" onclick="exportarCsv()">Exportar CSV</button>
+          <div class="analise-topo">
+            <div>
+              <h2>Análise de desvios</h2>
+              <p class="muted" style="margin:4px 0 0">Apontamentos dos motoristas, com foto, km e localização.</p>
+            </div>
           </div>
-          <div id="relatorioBox" class="muted" style="margin-top:10px"></div>
+          <div class="kpis" id="kpisAnalise"></div>
+          <div class="filtros">
+            <div class="cheio"><label>Buscar (motorista, placa ou motivo)</label>
+            <input id="fBusca" placeholder="Digite para filtrar..." oninput="renderAnalise()"></div>
+            <div><label>Status</label>
+            <select id="fStatus" onchange="renderAnalise()">
+              <option value="">Todos os status</option>
+              <option value="em_analise">Em análise</option>
+              <option value="aprovado">Aprovado</option>
+              <option value="recusado">Recusado</option>
+              <option value="precisa_explicacao">Precisa de explicação</option>
+              <option value="km_nao_lido">Km não lido</option>
+            </select></div>
+            <div><label>Período</label>
+              <div style="display:flex;gap:6px;align-items:center">
+                <input type="date" id="fDe" onchange="renderAnalise()">
+                <span class="muted">até</span>
+                <input type="date" id="fAte" onchange="renderAnalise()">
+              </div>
+            </div>
+          </div>
+          <div class="acoes" style="margin-top:16px">
+            <button class="secundario" onclick="relatorio()">📊 Relatório por motorista</button>
+            <button class="secundario" onclick="exportarCsv()">⬇ Exportar CSV</button>
+            <button class="secundario" onclick="limparFiltros()">Limpar filtros</button>
+          </div>
+          <div id="relatorioBox" style="margin-top:6px"></div>
         </div>
         <div class="card">
-          <h2>Apontamentos</h2>
-          <p class="muted">Toque num apontamento para abrir foto, localização e análise.</p>
+          <div class="lista-topo">
+            <h2>Apontamentos</h2>
+            <span class="contagem" id="contagemAnalise"></span>
+          </div>
+          <p class="muted" style="margin:4px 0 0">Toque num apontamento para abrir foto, localização e análise.</p>
           <div id="listaAnalise"></div>
         </div>
       </div>
@@ -205,7 +277,7 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-foto</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-analise-pro</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -917,35 +989,83 @@ function renderMeus(){
 function filtrados(){
   const busca=$('fBusca').value.toLowerCase(),st=$('fStatus').value,de=$('fDe').value,ate=$('fAte').value;
   return apontamentos.filter(a=>{
-    if(st&&a.status!==st)return false;
+    if(st==='km_nao_lido'){if(Number(a.km_painel)>0)return false}
+    else if(st&&a.status!==st)return false;
     const dia=a.criado_em.slice(0,10);
     if(de&&dia<de)return false;if(ate&&dia>ate)return false;
     if(busca&&!((a.desvio_pessoas?.nome||'')+' '+(a.placa||'')+' '+a.motivo).toLowerCase().includes(busca))return false;
     return true;
   });
 }
+function iniciais(nome){
+  const p=String(nome||'?').trim().split(/\s+/);
+  return esc(((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase());
+}
+function clicarKpi(st){
+  $('fStatus').value=($('fStatus').value===st)?'':st;
+  renderAnalise();
+}
+function limparFiltros(){
+  $('fBusca').value='';$('fStatus').value='';$('fDe').value='';$('fAte').value='';
+  $('relatorioBox').innerHTML='';
+  renderAnalise();
+}
 function renderAnalise(){
   if(pessoa.tipo==='motorista')return;
+  const conta=st=>apontamentos.filter(a=>a.status===st).length;
+  const naoLidos=apontamentos.filter(a=>!(Number(a.km_painel)>0)).length;
+  const atual=$('fStatus').value;
+  const kpi=(st,rotulo,n)=>`<button type="button" class="kpi ${st}${atual===st?' ativo':''}" onclick="clicarKpi('${st}')"><b>${n}</b><span>${rotulo}</span></button>`;
+  $('kpisAnalise').innerHTML=
+    kpi('em_analise','Em análise',conta('em_analise'))+
+    kpi('aprovado','Aprovados',conta('aprovado'))+
+    kpi('recusado','Recusados',conta('recusado'))+
+    kpi('km_nao_lido','Km não lido',naoLidos);
   const lista=filtrados();
+  $('contagemAnalise').textContent=lista.length+(lista.length===1?' apontamento':' apontamentos');
   $('listaAnalise').innerHTML=lista.length?lista.map(a=>{
+    const km=Number(a.km_painel);
     const loc=a.latitude!=null
-      ?`📍 ${esc(a.localizacao||(a.latitude.toFixed(5)+', '+a.longitude.toFixed(5)))} · <a target="_blank" href="https://www.google.com/maps?q=${a.latitude},${a.longitude}">abrir no mapa</a>`
-      :'📍 Sem localização (permissão negada ou indisponível)';
-    return `<div class="item ${a.status}"><div class="cabecalho" onclick="this.parentElement.classList.toggle('aberto')">${cartaoBase(a,true)}</div><div class="detalhe">
-    <div class="muted" style="margin-top:6px">${loc}</div>
-    <div id="foto-${a.id}"></div>
-    <label>Km lido na foto</label>
-    <div style="display:flex;gap:8px;align-items:center">
-      <input id="km-${a.id}" inputmode="decimal" placeholder="Ex.: 452310" value="${Number(a.km_painel)>0?a.km_painel:''}" style="flex:1">
-      <button class="secundario" onclick="salvarKm('${a.id}')">Salvar km</button>
+      ?`<a target="_blank" href="https://www.google.com/maps?q=${a.latitude},${a.longitude}">${esc(a.localizacao||(a.latitude.toFixed(5)+', '+a.longitude.toFixed(5)))}</a>`
+      :'Sem localização';
+    return `<div class="apont ${a.status}">
+    <div class="cabecalho" onclick="this.parentElement.classList.toggle('aberto')">
+      <div class="avatar">${iniciais(a.desvio_pessoas?.nome)}</div>
+      <div class="quem">
+        <div class="nome">${esc(a.desvio_pessoas?.nome||'Motorista')}</div>
+        <div class="sub">${dataHora(a.criado_em)}${a.placa?' · '+esc(a.placa):''} · ${esc(a.motivo)}</div>
+        <span class="pilula ${a.status}">${STATUS[a.status]}</span>
+      </div>
+      <div class="kmbox">${km>0?`<b>${km.toLocaleString('pt-BR')}</b><span>km painel</span>`:'<b class="naolido">não lido</b><span>conferir na foto</span>'}</div>
+      <div class="seta">▾</div>
     </div>
-    <div class="acoes">
-      <button class="secundario" onclick="verFoto('${a.id}','${a.foto_path}')">Ver foto do painel</button>
-      <button  onclick="analisar('${a.id}','aprovado')">Aprovar</button>
-      <button  style="background:#d63a2f" onclick="analisar('${a.id}','recusado')">Recusar</button>
-      <button  style="background:#e8a100" onclick="analisar('${a.id}','precisa_explicacao')">Pedir explicação</button>
-    </div></div></div>`;
-  }).join(''):'<p class="muted">Nenhum apontamento nesse filtro.</p>';
+    <div class="detalhe">
+      <div class="info-grid">
+        <div class="info"><span>Motorista</span><b>${esc(a.desvio_pessoas?.nome||'-')}</b></div>
+        <div class="info"><span>Placa</span><b>${esc(a.placa||'-')}</b></div>
+        <div class="info"><span>Data e hora</span><b>${dataHora(a.criado_em)}</b></div>
+        <div class="info"><span>Motivo</span><b>${esc(a.motivo)}</b></div>
+        <div class="info"><span>Km do painel</span><b>${km>0?km.toLocaleString('pt-BR'):'Não lido'}</b></div>
+        <div class="info"><span>Localização</span><b>📍 ${loc}</b></div>
+      </div>
+      ${a.observacao?`<div class="obs-box"><span class="muted">Observação do motorista</span><br>${esc(a.observacao)}</div>`:''}
+      ${a.status==='recusado'&&a.motivo_recusa?`<div class="obs-box"><span class="muted">Motivo da recusa</span><br>${esc(a.motivo_recusa)}</div>`:''}
+      ${a.pedido_explicacao?`<div class="obs-box"><span class="muted">Pedido de explicação</span><br>${esc(a.pedido_explicacao)}</div>`:''}
+      ${a.resposta_motorista?`<div class="obs-box"><span class="muted">Resposta do motorista</span><br>${esc(a.resposta_motorista)}</div>`:''}
+      <button class="secundario btn-foto" onclick="verFoto('${a.id}','${a.foto_path}')">📷 Ver foto do painel</button>
+      <div id="foto-${a.id}"></div>
+      <label>Km lido na foto</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="km-${a.id}" inputmode="decimal" placeholder="Ex.: 452310" value="${km>0?a.km_painel:''}" style="flex:1">
+        <button class="secundario" onclick="salvarKm('${a.id}')">Salvar km</button>
+      </div>
+      <div class="acoes">
+        <button style="background:#1e9e57" onclick="analisar('${a.id}','aprovado')">✓ Aprovar</button>
+        <button style="background:#e8a100" onclick="analisar('${a.id}','precisa_explicacao')">? Explicação</button>
+        <button style="background:#d63a2f" onclick="analisar('${a.id}','recusado')">✕ Recusar</button>
+      </div>
+    </div></div>`;
+  }).join(''):'<div class="vazio"><b>Nenhum apontamento aqui</b>Nada nesse filtro. Limpe os filtros ou aguarde novos apontamentos.</div>';
 }
 async function verFoto(id,caminho){
   const r=await api('/storage/v1/object/sign/desvio-fotos/'+caminho.split('/').map(encodeURIComponent).join('/'),
@@ -978,9 +1098,12 @@ function relatorio(){
   const lista=filtrados(),por={};
   lista.forEach(a=>{const n=a.desvio_pessoas?.nome||'?';por[n]=(por[n]||0)+1});
   const linhas=Object.entries(por).sort((x,y)=>y[1]-x[1]);
+  const maior=linhas.length?linhas[0][1]:1;
   $('relatorioBox').innerHTML=linhas.length
-    ?'<b>Desvios por motorista (no filtro):</b><br>'+linhas.map(([n,c])=>esc(n)+': '+c).join('<br>')+`<br><b>Total: ${lista.length}</b>`
-    :'Nenhum apontamento no filtro.';
+    ?'<label>Desvios por motorista (no filtro)</label>'+linhas.map(([n,c])=>
+      `<div class="rel-linha"><span class="rnome">${esc(n)}</span><span class="rel-barra"><i style="width:${Math.round(c/maior*100)}%"></i></span><b>${c}</b></div>`).join('')
+      +`<div class="rel-linha" style="border-top:1px solid var(--borda);padding-top:8px"><span class="rnome"><b>Total</b></span><b>${lista.length}</b></div>`
+    :'<p class="muted">Nenhum apontamento no filtro.</p>';
 }
 function exportarCsv(){
   const lista=filtrados();
