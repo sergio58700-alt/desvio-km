@@ -203,7 +203,7 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-recorte</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-display</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -513,6 +513,31 @@ async function carregarOcr(){
    que melhor leu foto borrada de tela, com nitidez forte por cima).
    recorte: 'centro' = faixa central ampliada (onde o display costuma estar);
    'dir'/'esq'/'cima'/'baixo' = metade da imagem. */
+/* Acha o retângulo do display amarelo do tacógrafo: linhas/colunas com muita
+   cor de display (vermelho e verde altos, azul baixo). Devolve [x,y,larg,alt]
+   com uma folga, ou null se não achar um retângulo plausível. Recortar justo
+   no display foi o que fez a foto borrada do Sérgio ler o km exato no teste:
+   sem o fundo escuro em volta, o OCR enxerga só os dígitos. */
+function detectarDisplay(c){
+  try{
+    const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    const linhas=new Float32Array(c.height),colunas=new Float32Array(c.width);
+    for(let y=0;y<c.height;y++){
+      let i=y*c.width*4;
+      for(let x=0;x<c.width;x++,i+=4){
+        if(d[i]>190&&d[i+1]>130&&d[i+2]<150&&(d[i]-d[i+2])>90){linhas[y]++;colunas[x]++}
+      }
+    }
+    let x0=-1,x1=-1,y0=-1,y1=-1;
+    for(let y=0;y<c.height;y++)if(linhas[y]>c.width*0.18){if(y0<0)y0=y;y1=y}
+    for(let x=0;x<c.width;x++)if(colunas[x]>c.height*0.10){if(x0<0)x0=x;x1=x}
+    if(x0<0||y0<0)return null;
+    if((x1-x0)<c.width*0.25||(y1-y0)<c.height*0.06)return null;
+    const padx=Math.round((x1-x0)*0.03),pady=Math.round((y1-y0)*0.08);
+    const sx=Math.max(0,x0-padx),sy=Math.max(0,y0-pady);
+    return [sx,sy,Math.min(c.width,x1+padx)-sx,Math.min(c.height,y1+pady)-sy];
+  }catch(e){return null}
+}
 function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
   // cópia de trabalho pequena (a foto original vai inteira no envio): no máximo
   // maxLado no maior lado, para não estourar a memória de celular fraco
@@ -530,6 +555,10 @@ function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
     // é reduzido antes do tratamento e ampliado depois: tratar pequeno e
     // ampliar foi o que melhor leu a foto borrada de tela no teste.
     let sx=0,sy=0,sw=c.width,sh=c.height;
+    if(recorte==='display'){ // retângulo justo do display amarelo, se achar
+      const bb=detectarDisplay(c);
+      if(bb){sx=bb[0];sy=bb[1];sw=bb[2];sh=bb[3]}else recorte='centro';
+    }
     if(recorte==='centro'){ // faixa central onde o display costuma estar
       sx=Math.round(c.width*0.08);sy=Math.round(c.height*0.22);
       sw=Math.round(c.width*0.84);sh=Math.round(c.height*0.56);
@@ -539,7 +568,7 @@ function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
       sh=Math.ceil(c.height/2);sy=recorte==='baixo'?c.height-sh:0;
     }
     const r=document.createElement('canvas');
-    const largTrabalho=recorte==='centro'?Math.min(sw,672):sw;
+    const largTrabalho=recorte==='display'?Math.min(sw,500):recorte==='centro'?Math.min(sw,672):sw;
     r.width=largTrabalho;r.height=Math.max(1,Math.round(sh*largTrabalho/sw));
     const rctx=r.getContext('2d');
     rctx.imageSmoothingEnabled=true;rctx.imageSmoothingQuality='high';
@@ -559,6 +588,10 @@ function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
       v=dif>32?0:255; // binarização nível 2 (só o dígito bem laranja)
     }else if(modo==='azul'){
       v=(d[i+2]-10)*1.5; // canal azul: display amarelo clareia, dígito laranja escurece
+    }else if(modo==='azul-display'){
+      v=d[i+2]*1.5; // canal azul sem corte, para o display recortado justo
+    }else if(modo==='azul-display2'){
+      v=(d[i+2]-20)*1.8; // canal azul um pouco mais forte, segunda tentativa
     }else{
       v=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; // escala de cinza
       v=(v-128)*1.45+128;                      // contraste
@@ -568,7 +601,7 @@ function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
     d[i]=d[i+1]=d[i+2]=v;
   }
   ctx.putImageData(img,0,0);
-  if(modo==='azul'||modo==='laranja-forte'){
+  if(modo==='azul'||modo==='azul-display'||modo==='azul-display2'||modo==='laranja-forte'){
     // nitidez forte (unsharp: original + 3x a diferença para a cópia borrada):
     // dígito borrado de foto de tela ganha borda. Foi o que fez a metade do
     // tacógrafo deitado ler o km exato no teste com a foto do Sérgio.
@@ -576,7 +609,7 @@ function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
       const borrado=document.createElement('canvas');
       borrado.width=c.width;borrado.height=c.height;
       const bctx=borrado.getContext('2d');
-      bctx.filter='blur(2px)';bctx.drawImage(c,0,0);
+      bctx.filter=(modo==='azul-display'||modo==='azul-display2')?'blur(3px)':'blur(2px)';bctx.drawImage(c,0,0);
       const bd=bctx.getImageData(0,0,c.width,c.height).data;
       const img2=ctx.getImageData(0,0,c.width,c.height),d2=img2.data;
       for(let i=0;i<d2.length;i+=4){
@@ -596,6 +629,15 @@ function prepararFotoOcr(bmp,modo,rotacao,recorte,maxLado){
     const rctx=r.getContext('2d');
     rctx.imageSmoothingEnabled=true;rctx.imageSmoothingQuality='high';
     rctx.drawImage(c,0,0,r.width,r.height);
+    c.width=c.height=0;c=r;
+  }
+  if(recorte==='display'){
+    // margem branca em volta: o OCR lê melhor sem o dígito colado na borda
+    const r=document.createElement('canvas');
+    r.width=c.width+60;r.height=c.height+60;
+    const rctx=r.getContext('2d');
+    rctx.fillStyle='#fff';rctx.fillRect(0,0,r.width,r.height);
+    rctx.drawImage(c,30,30);
     c.width=c.height=0;
     return r;
   }
@@ -613,23 +655,29 @@ function extrairKm(texto,exigirKm){
     if(inteiro.length<5||inteiro.length>7)return null;
     return parseInt(inteiro,10); // zero à esquerda é válido: 0281276 vira 281276
   };
+  // Acima de 999.999 com 7 dígitos começando em 1 é o zero inicial lido como
+  // 1 (0281276 vira 1281276): corrige tirando o milhão. Foi assim que a foto
+  // borrada do Sérgio leu no teste; descartar jogava fora a leitura certa.
+  const corrigir=v=>{
+    if(v===null)return null;
+    if(v>999999&&v<2000000){const c=v-1000000;return c>=10000?c:null}
+    return v<=999999?v:null;
+  };
   // primeiro o número colado em "km" (ex.: 0281276.7km), que é o odômetro de verdade
   const reKm=/(?<!\d)(\d{1,3}(?:[.\s]\d{3})+|\d{5,7})(?:[.,]\d)?\.?\s*k\s*m?\b/gi;
   let m;const comKm=[];
-  while((m=reKm.exec(t))!==null){const v=valorDe(m[1]);if(v!==null&&v>=1000)comKm.push(v)}
-  if(comKm.length){const p=comKm.filter(v=>v<=999999);return p.length?Math.max(...p):null}
+  while((m=reKm.exec(t))!==null){const v=corrigir(valorDe(m[1]));if(v!==null&&v>=1000)comKm.push(v)}
+  if(comKm.length)return Math.max(...comKm);
   if(exigirKm)return null; // nas metades só aceita com contexto "km", senão número de cabeça para baixo entra
   const candidatos=[];
   const re=/(?<!\d)(?:\d{1,3}(?:[.\s]\d{3})+|\d{5,7})(?:[.,]\d)?(?!\d)/g;
   while((m=re.exec(t))!==null){
-    const v=valorDe(m[0]);
+    const v=corrigir(valorDe(m[0]));
     if(v!==null&&v>=10000)candidatos.push(v);
   }
   if(!candidatos.length)return null;
-  // maior plausível como odômetro de caminhão; acima de 999.999 é leitura
-  // errada (ex.: zero inicial lido como 1) e não deve preencher o campo
-  const plausiveis=candidatos.filter(v=>v<=999999);
-  return plausiveis.length?Math.max(...plausiveis):null;
+  // maior plausível como odômetro de caminhão (já com o zero inicial corrigido)
+  return Math.max(...candidatos);
 }
 async function lerKmDaFoto(file){
   if(ocrLendo){ocrPendente=file;return} // uma leitura por vez, sem empilhar memória
@@ -684,20 +732,20 @@ async function lerKmDaFoto(file){
     // da foto na rotação com pista mais forte de tacógrafo (só com pista >= 3).
     const deitada=bmp.width>=bmp.height;
     const fila=deitada?[
+      ['azul-display',0,'display','6'], // display amarelo recortado justo, canal azul
+      ['azul-display2',0,'display','6'],// mesmo recorte, azul um pouco mais forte
       ['azul',0,'centro','6'],        // recorte central ampliado, canal azul + nitidez
       ['laranja-bin1',0,'centro','6'],// binarização nível 1 no recorte central
-      ['laranja-bin2',0,'centro','6'],// binarização nível 2
       ['laranja-forte',0],            // foto inteira, limiar forte
       ['laranja',90],['laranja',270], // rotações
-      ['metade0'],['metade1']
+      ['metade0']
     ]:[
-      ['laranja',90],['laranja',270], // tacógrafo deitado: gira primeiro
-      ['metade0'],                    // metade na rotação com pista forte
+      ['azul-display',90,'display','6'], // tacógrafo deitado: display girado
+      ['azul-display',270,'display','6'],
+      ['laranja',90],['laranja',270], // rotações na foto inteira
       ['azul',0,'centro','6'],
       ['laranja-bin1',0,'centro','6'],
-      ['laranja-bin2',0,'centro','6'],
-      ['laranja',0],
-      ['metade1']
+      ['metade0'],['metade1']
     ];
     const maxPassadas=fraco?6:8;let passadas=0;
     for(const passo of fila){
