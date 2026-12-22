@@ -130,8 +130,8 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
             <input type="file" id="fotoGaleria" accept="image/*" style="display:none" onclick="antesDaCamera()" onchange="previewFoto('fotoGaleria')">
             <div class="erro" id="avisoFoto" style="display:none"></div>
             <img id="fotoPreview" alt="Foto do painel">
-            <label>2. Km que está no painel</label>
-            <input id="km" inputmode="decimal" placeholder="Ex.: 452310" required oninput="this.dataset.ocr=''">
+            <label>2. Km que está no painel (se não ler, pode enviar sem)</label>
+            <input id="km" inputmode="decimal" placeholder="Ex.: 452310" oninput="this.dataset.ocr=''">
             <div class="muted" id="kmAviso" style="display:none;margin-top:6px"></div>
             <label>3. Motivo do desvio</label>
             <div class="motivos" id="motivos"></div>
@@ -205,7 +205,7 @@ img.foto{width:100%;border-radius:12px;margin-top:10px}
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-cinza</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-km-foto</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -790,11 +790,11 @@ async function lerKmDaFoto(file){
     }else if(km){
       aviso.textContent='Km lido da foto: '+km.toLocaleString('pt-BR')+' — mantive o que você digitou, confira.';
     }else{
-      aviso.textContent='Não consegui ler o km, digite manualmente.';
+      aviso.textContent='Não consegui ler o km. Pode digitar ou enviar sem, que a foto fica salva para análise.';
     }
   }catch(e){
     if(seq!==ocrSeq)return;
-    aviso.textContent='Não consegui ler o km, digite manualmente.';
+    aviso.textContent='Não consegui ler o km. Pode digitar ou enviar sem, que a foto fica salva para análise.';
   }finally{
     if(bmp&&bmp.close)bmp.close();
     bmp=null;
@@ -853,8 +853,11 @@ async function enviar(e){
   if(fotoPromise){try{await fotoPromise}catch(e){}}
   const fotoOriginal=fotoEnvio||$('foto').files[0];
   if(!fotoOriginal)return erro(fotoPerdida?'A foto não voltou por falta de memória do celular. Toque para tirar de novo.':'Tire a foto do painel/tacógrafo.');
-  const km=parseFloat($('km').value.replace(/\./g,'').replace(',','.'));
-  if(!km&&km!==0||isNaN(km))return erro('Informe o km do painel.');
+  // km vazio não trava: envia sem (0 = não lido) e a foto fica salva no
+  // sistema para o Sérgio ler o km nela na análise e registrar lá
+  const kmTxt=$('km').value.trim();
+  const km=kmTxt?parseFloat(kmTxt.replace(/\./g,'').replace(',','.')):0;
+  if(isNaN(km)||km<0)return erro('Km inválido. Confira o número ou apague para enviar sem.');
   if(!motivoSel)return erro('Escolha o motivo do desvio.');
   $('btnEnviar').disabled=true;carregando('Enviando apontamento...');
   try{
@@ -898,7 +901,7 @@ async function carregarApontamentos(){
 }
 function cartaoBase(a,comNome){
   return `<div class="muted">${dataHora(a.criado_em)}${comNome?' · '+esc(a.desvio_pessoas?.nome||''):''}${a.placa?' · Placa '+esc(a.placa):''}</div>
-  <div><span class="status st-${a.status}">${STATUS[a.status]}</span> · ${esc(a.motivo)} · Km painel: <b>${Number(a.km_painel).toLocaleString('pt-BR')}</b></div>
+  <div><span class="status st-${a.status}">${STATUS[a.status]}</span> · ${esc(a.motivo)} · Km painel: <b>${Number(a.km_painel)>0?Number(a.km_painel).toLocaleString('pt-BR'):'não lido — conferir na foto'}</b></div>
   ${a.observacao?`<div>${esc(a.observacao)}</div>`:''}
   ${a.status==='recusado'&&a.motivo_recusa?`<div class="muted">Motivo da recusa: ${esc(a.motivo_recusa)}</div>`:''}
   ${a.pedido_explicacao?`<div class="muted">Pedido de explicação: ${esc(a.pedido_explicacao)}</div>`:''}
@@ -931,6 +934,11 @@ function renderAnalise(){
     return `<div class="item ${a.status}"><div class="cabecalho" onclick="this.parentElement.classList.toggle('aberto')">${cartaoBase(a,true)}</div><div class="detalhe">
     <div class="muted" style="margin-top:6px">${loc}</div>
     <div id="foto-${a.id}"></div>
+    <label>Km lido na foto</label>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input id="km-${a.id}" inputmode="decimal" placeholder="Ex.: 452310" value="${Number(a.km_painel)>0?a.km_painel:''}" style="flex:1">
+      <button class="secundario" onclick="salvarKm('${a.id}')">Salvar km</button>
+    </div>
     <div class="acoes">
       <button class="secundario" onclick="verFoto('${a.id}','${a.foto_path}')">Ver foto do painel</button>
       <button  onclick="analisar('${a.id}','aprovado')">Aprovar</button>
@@ -945,6 +953,16 @@ async function verFoto(id,caminho){
   const d=await r.json().catch(()=>({}));
   if(d.signedURL)$('foto-'+id).innerHTML=`<img class="foto" src="${SUPABASE_URL}/storage/v1${d.signedURL}">`;
   else alert('Não consegui abrir a foto.');
+}
+async function salvarKm(id){
+  const km=parseFloat($('km-'+id).value.trim().replace(/\./g,'').replace(',','.'));
+  if(!km||isNaN(km)||km<=0){alert('Digite o km que você leu na foto.');return}
+  carregando('Salvando km...');
+  const r=await api('/rest/v1/desvio_apontamentos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({km_painel:km,atualizado_em:new Date().toISOString()})});
+  carregando('');
+  if(!r.ok){alert('Não consegui salvar o km.');return}
+  alert('Km registrado no apontamento.');
+  carregarApontamentos();
 }
 async function analisar(id,status){
   const corpo={status,analisado_por:pessoa.id,analisado_em:new Date().toISOString(),atualizado_em:new Date().toISOString()};
@@ -967,7 +985,7 @@ function relatorio(){
 function exportarCsv(){
   const lista=filtrados();
   const cab='Data;Motorista;Placa;Km painel;Motivo;Observação;Status;Localização;Latitude;Longitude';
-  const linhas=lista.map(a=>[dataHora(a.criado_em),a.desvio_pessoas?.nome||'',a.placa||'',a.km_painel,a.motivo,(a.observacao||'').replace(/;/g,','),STATUS[a.status],(a.localizacao||'').replace(/;/g,','),a.latitude??'',a.longitude??''].join(';'));
+  const linhas=lista.map(a=>[dataHora(a.criado_em),a.desvio_pessoas?.nome||'',a.placa||'',Number(a.km_painel)>0?a.km_painel:'',a.motivo,(a.observacao||'').replace(/;/g,','),STATUS[a.status],(a.localizacao||'').replace(/;/g,','),a.latitude??'',a.longitude??''].join(';'));
   const blob=new Blob(['\ufeff'+cab+'\n'+linhas.join('\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='desvios-km.csv';a.click();
 }
