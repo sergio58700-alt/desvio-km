@@ -327,7 +327,7 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-rastreio</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-nome</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -461,7 +461,7 @@ function abrirApp(){
   mostrarSecao(itens[0][0],$('menuNav').firstChild);
   $('placa').value=pessoa.placa||'';
   restaurarRascunho();
-  carregarApontamentos();retomarRota();carregarRotas();
+  carregarApontamentos();retomarRota();carregarRotas();carregarNomes();
   if(pessoa.tipo==='admin')carregarPessoas();
 }
 function mostrarSecao(nome,botao){
@@ -1030,7 +1030,13 @@ async function responder(id){
 }
 
 /* ---------- Listas ---------- */
-let erroCarga='';
+let erroCarga='',nomesPorId={};
+function nomeDe(a){return a?.desvio_pessoas?.nome||nomesPorId[a?.pessoa_id]||'Motorista'}
+async function carregarNomes(){
+  if(pessoa.tipo==='motorista')return;
+  const r=await api('/rest/v1/desvio_pessoas?select=id,nome&limit=500');
+  if(r.ok){(await r.json()).forEach(p=>nomesPorId[p.id]=p.nome);renderAnalise()}
+}
 async function carregarApontamentos(){
   /* Tenta do jeito completo; se a junção com pessoas ou a ordenação
      falhar no banco, tenta jeitos mais simples antes de desistir,
@@ -1056,7 +1062,7 @@ async function carregarApontamentos(){
   return false;
 }
 function cartaoBase(a,comNome){
-  return `<div class="muted">${dataHora(a.criado_em)}${comNome?' · '+esc(a.desvio_pessoas?.nome||''):''}${a.placa?' · Placa '+esc(a.placa):''}</div>
+  return `<div class="muted">${dataHora(a.criado_em)}${comNome?' · '+escnomeDe(a):''}${a.placa?' · Placa '+esc(a.placa):''}</div>
   <div><span class="status st-${a.status}">${STATUS[a.status]}</span> · ${esc(a.motivo)} · Km painel: <b>${Number(a.km_painel)>0?Number(a.km_painel).toLocaleString('pt-BR'):'não lido — conferir na foto'}</b></div>
   ${a.observacao?`<div>${esc(a.observacao)}</div>`:''}
   ${a.status==='recusado'&&a.motivo_recusa?`<div class="muted">Motivo da recusa: ${esc(a.motivo_recusa)}</div>`:''}
@@ -1102,7 +1108,7 @@ function filtrados(){
     else if(st&&a.status!==st)return false;
     const dia=a.criado_em.slice(0,10);
     if(de&&dia<de)return false;if(ate&&dia>ate)return false;
-    if(busca&&!((a.desvio_pessoas?.nome||'')+' '+(a.placa||'')+' '+a.motivo).toLowerCase().includes(busca))return false;
+    if(busca&&!(nomeDe(a)+' '+(a.placa||'')+' '+a.motivo).toLowerCase().includes(busca))return false;
     return true;
   });
 }
@@ -1141,9 +1147,9 @@ function renderAnalise(){
       :'Sem localização';
     return `<div class="apont ${a.status}">
     <div class="cabecalho" onclick="this.parentElement.classList.toggle('aberto')">
-      <div class="avatar">${iniciais(a.desvio_pessoas?.nome)}</div>
+      <div class="avatar">${iniciais(nomeDe(a))}</div>
       <div class="quem">
-        <div class="nome">${esc(a.desvio_pessoas?.nome||'Motorista')}</div>
+        <div class="nome">${esc(nomeDe(a))}</div>
         <div class="sub">${dataHora(a.criado_em)}${a.placa?' · '+esc(a.placa):''} · ${esc(a.motivo)}</div>
         <span class="pilula ${a.status}">${STATUS[a.status]}</span>
       </div>
@@ -1152,7 +1158,7 @@ function renderAnalise(){
     </div>
     <div class="detalhe">
       <div class="info-grid">
-        <div class="info"><span>Motorista</span><b>${esc(a.desvio_pessoas?.nome||'-')}</b></div>
+        <div class="info"><span>Motorista</span><b>${esc(nomeDe(a))}</b></div>
         <div class="info"><span>Placa</span><b>${esc(a.placa||'-')}</b></div>
         <div class="info"><span>Data e hora</span><b>${dataHora(a.criado_em)}</b></div>
         <div class="info"><span>Motivo</span><b>${esc(a.motivo)}</b></div>
@@ -1255,7 +1261,7 @@ async function desenharRota(){
     const icone=L.divIcon({className:'',html:`<div class="ponto-num">${i+1}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
     const km=Number(a.km_painel);
     L.marker(coords[i],{icon:icone}).addTo(camadaRota).bindPopup(
-      `<b>${i+1}. ${esc(a.desvio_pessoas?.nome||'Motorista')}</b><br>${dataHora(a.criado_em)}<br>${esc(a.motivo)}${a.placa?' · '+esc(a.placa):''}<br>${km>0?'Km '+km.toLocaleString('pt-BR'):'Km não lido'}${a.localizacao?'<br>'+esc(a.localizacao):''}`);
+      `<b>${i+1}. ${esc(nomeDe(a))}</b><br>${dataHora(a.criado_em)}<br>${esc(a.motivo)}${a.placa?' · '+esc(a.placa):''}<br>${km>0?'Km '+km.toLocaleString('pt-BR'):'Km não lido'}${a.localizacao?'<br>'+esc(a.localizacao):''}`);
   });
   mapa.fitBounds(L.latLngBounds(coords),{padding:[35,35],maxZoom:15});
   let total=0;for(let i=1;i<pontos.length;i++)total+=distanciaKm(pontos[i-1],pontos[i]);
@@ -1356,9 +1362,9 @@ async function carregarRotas(){
   rotas=await r.json();
   caixa.innerHTML=rotas.length?rotas.map(rt=>`<div class="apont ${rt.status==='em_andamento'?'em_analise':'aprovado'}">
     <div class="cabecalho" onclick="verRota('${rt.id}')">
-      <div class="avatar">${iniciais(rt.desvio_pessoas?.nome)}</div>
+      <div class="avatar">${iniciais(nomeDe(rt))}</div>
       <div class="quem">
-        <div class="nome">${esc(rt.desvio_pessoas?.nome||'Motorista')}</div>
+        <div class="nome">${esc(nomeDe(rt))}</div>
         <div class="sub">${dataHora(rt.inicio)}${rt.fim?' → '+dataHora(rt.fim):''}${rt.placa?' · '+esc(rt.placa):''}</div>
         <span class="pilula ${rt.status==='em_andamento'?'em_analise':'aprovado'}">${rt.status==='em_andamento'?'🔴 Em andamento':'Finalizada'}</span>
       </div>
@@ -1391,17 +1397,17 @@ async function verRota(rotaId){
   const coords=pontos.map(p=>[p.latitude,p.longitude]);
   L.polyline(coords,{color:'#f26522',weight:5,opacity:.9}).addTo(camadaRota);
   const marca=(p,rotulo)=>L.marker([p.latitude,p.longitude],{icon:L.divIcon({className:'',html:`<div class="ponto-num">${rotulo}</div>`,iconSize:[28,28],iconAnchor:[14,14]})})
-    .addTo(camadaRota).bindPopup(`<b>${rotulo==='▶'?'Início':'Fim'} da rota</b><br>${esc(rt?.desvio_pessoas?.nome||'Motorista')}<br>${dataHora(p.criado_em)}`);
+    .addTo(camadaRota).bindPopup(`<b>${rotulo==='▶'?'Início':'Fim'} da rota</b><br>${esc(nomeDe(rt))}<br>${dataHora(p.criado_em)}`);
   marca(pontos[0],'▶');if(pontos.length>1)marca(pontos[pontos.length-1],'⏹');
   mapa.fitBounds(L.latLngBounds(coords),{padding:[35,35],maxZoom:16});
   let total=0;for(let i=1;i<pontos.length;i++)total+=distanciaKm(pontos[i-1],pontos[i]);
-  $('rotaResumo').textContent=`Rota de ${rt?.desvio_pessoas?.nome||'motorista'}: ${total.toFixed(1).replace('.',',')} km gravados, ${pontos.length} pontos, de ${dataHora(pontos[0].criado_em)} até ${dataHora(pontos[pontos.length-1].criado_em)}.`;
+  $('rotaResumo').textContent=`Rota de ${nomeDe(rt)}: ${total.toFixed(1).replace('.',',')} km gravados, ${pontos.length} pontos, de ${dataHora(pontos[0].criado_em)} até ${dataHora(pontos[pontos.length-1].criado_em)}.`;
   setTimeout(()=>mapa.invalidateSize(),50);
   $('cardMapa').scrollIntoView({behavior:'smooth'});
 }
 function relatorio(){
   const lista=filtrados(),por={};
-  lista.forEach(a=>{const n=a.desvio_pessoas?.nome||'?';por[n]=(por[n]||0)+1});
+  lista.forEach(a=>{const n=nomeDe(a);por[n]=(por[n]||0)+1});
   const linhas=Object.entries(por).sort((x,y)=>y[1]-x[1]);
   const maior=linhas.length?linhas[0][1]:1;
   $('relatorioBox').innerHTML=linhas.length
@@ -1413,7 +1419,7 @@ function relatorio(){
 function exportarCsv(){
   const lista=filtrados();
   const cab='Data;Motorista;Placa;Km painel;Motivo;Observação;Status;Localização;Latitude;Longitude';
-  const linhas=lista.map(a=>[dataHora(a.criado_em),a.desvio_pessoas?.nome||'',a.placa||'',Number(a.km_painel)>0?a.km_painel:'',a.motivo,(a.observacao||'').replace(/;/g,','),STATUS[a.status],(a.localizacao||'').replace(/;/g,','),a.latitude??'',a.longitude??''].join(';'));
+  const linhas=lista.map(a=>[dataHora(a.criado_em),nomeDe(a),a.placa||'',Number(a.km_painel)>0?a.km_painel:'',a.motivo,(a.observacao||'').replace(/;/g,','),STATUS[a.status],(a.localizacao||'').replace(/;/g,','),a.latitude??'',a.longitude??''].join(';'));
   const blob=new Blob(['\ufeff'+cab+'\n'+linhas.join('\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='desvios-km.csv';a.click();
 }
