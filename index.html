@@ -183,6 +183,12 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
     <div class="conteudo">
 
       <div class="secao" id="secao-apontar">
+        <div class="card" id="cardRota">
+          <h2>🛣️ Minha rota</h2>
+          <p class="muted" id="rotaStatus">Ao sair para a rota, toque em Iniciar. O celular grava o trajeto para a análise conferir por onde você passou.</p>
+          <button class="grande" id="btnRota" onclick="alternarRota()">▶️ Iniciar rota</button>
+          <div class="dica">Mantenha o app aberto durante a viagem e o GPS ligado. Se fechar o app, abra de novo que a gravação continua.</div>
+        </div>
         <div class="card">
           <h2>Apontar desvio de km</h2>
           <p class="muted">Saiu da rota? É rapidinho, em 3 passos:</p>
@@ -269,6 +275,15 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
           </div>
           <div id="relatorioBox" style="margin-top:6px"></div>
         </div>
+        <div class="card" id="cardRotas">
+          <div class="lista-topo">
+            <h2>Rotas rastreadas</h2>
+            <button class="secundario" onclick="carregarRotas()">↻ Atualizar</button>
+          </div>
+          <p class="muted" style="margin:4px 0 0">Trajeto completo gravado pelo celular do motorista. Toque numa rota para ver no mapa por onde ele passou.</p>
+          <div id="listaRotas" style="margin-top:12px"></div>
+        </div>
+
         <div class="card" id="cardMapa" style="display:none">
           <div class="lista-topo">
             <h2>Rota dos apontamentos</h2>
@@ -312,7 +327,7 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-mapa</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-rastreio</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -446,7 +461,7 @@ function abrirApp(){
   mostrarSecao(itens[0][0],$('menuNav').firstChild);
   $('placa').value=pessoa.placa||'';
   restaurarRascunho();
-  carregarApontamentos();
+  carregarApontamentos();retomarRota();carregarRotas();
   if(pessoa.tipo==='admin')carregarPessoas();
 }
 function mostrarSecao(nome,botao){
@@ -1248,6 +1263,141 @@ async function desenharRota(){
     ?`Trajeto entre os pontos: ${total.toFixed(1).replace('.',',')} km em linha reta, do ponto 1 ao ${pontos.length}.`
     :'Um ponto no mapa. Com mais apontamentos, a rota é traçada ligando os pontos.';
   setTimeout(()=>mapa.invalidateSize(),50);
+}
+/* ---------- Rastreio da rota inteira ---------- */
+let rotaAtiva=null,watchId=null,ultimoPonto=null,pontosRota=0,wakeLock=null;
+function filaPontos(){try{return JSON.parse(localStorage.getItem('desvio-fila-pontos')||'[]')}catch(e){return[]}}
+function salvarFila(f){localStorage.setItem('desvio-fila-pontos',JSON.stringify(f.slice(-2000)))}
+async function enviarPontosFila(){
+  let fila=filaPontos();if(!fila.length)return;
+  const lote=fila.slice(0,100);
+  const r=await api('/rest/v1/desvio_pontos',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(lote)});
+  if(r.ok){salvarFila(fila.slice(lote.length));if(fila.length>lote.length)enviarPontosFila()}
+}
+function statusRota(){
+  const st=$('rotaStatus'),btn=$('btnRota');if(!st)return;
+  if(rotaAtiva){
+    st.innerHTML=`🔴 <b>Gravando a rota</b> desde ${dataHora(rotaAtiva.inicio)} · ${pontosRota} ponto(s) gravado(s). Ao chegar, toque em Finalizar.`;
+    btn.textContent='⏹️ Finalizar rota';
+  }else{
+    st.textContent='Ao sair para a rota, toque em Iniciar. O celular grava o trajeto para a análise conferir por onde você passou.';
+    btn.textContent='▶️ Iniciar rota';
+  }
+}
+async function segurarTela(){try{wakeLock=await navigator.wakeLock?.request('screen')}catch(e){}}
+function gravarPosicao(pos){
+  if(!rotaAtiva)return;
+  const novo={latitude:pos.coords.latitude,longitude:pos.coords.longitude};
+  const agora=Date.now();
+  if(ultimoPonto){
+    const dist=distanciaKm(ultimoPonto,novo)*1000;
+    if(dist<80&&agora-ultimoPonto.quando<60000)return; /* parado: 1 ponto por minuto */
+    if(agora-ultimoPonto.quando<15000)return; /* andando: no máximo a cada 15s */
+  }
+  ultimoPonto={...novo,quando:agora};pontosRota++;
+  const fila=filaPontos();
+  fila.push({rota_id:rotaAtiva.id,pessoa_id:pessoa.id,latitude:novo.latitude,longitude:novo.longitude,
+    velocidade:pos.coords.speed!=null?pos.coords.speed*3.6:null,precisao:pos.coords.accuracy||null,
+    criado_em:new Date(agora).toISOString()});
+  salvarFila(fila);enviarPontosFila();statusRota();
+}
+function ligarWatch(){
+  if(watchId!=null||!navigator.geolocation)return;
+  watchId=navigator.geolocation.watchPosition(gravarPosicao,
+    e=>{$('rotaStatus').textContent='⚠️ Não consegui pegar o GPS. Verifique se a localização está ligada e permitida para o app.'},
+    {enableHighAccuracy:true,maximumAge:10000,timeout:30000});
+  segurarTela();
+}
+function desligarWatch(){
+  if(watchId!=null){navigator.geolocation.clearWatch(watchId);watchId=null}
+  if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null}
+}
+async function alternarRota(){
+  if(rotaAtiva){
+    if(!confirm('Finalizar a rota agora?'))return;
+    desligarWatch();await enviarPontosFila();
+    const r=await api('/rest/v1/desvio_rotas?id=eq.'+rotaAtiva.id,{method:'PATCH',headers:{Prefer:'return=representation'},
+      body:JSON.stringify({fim:new Date().toISOString(),status:'finalizada',atualizado_em:new Date().toISOString()})});
+    if(!r.ok){alert(await erroApi(r,'Não consegui finalizar a rota.'));ligarWatch();return}
+    rotaAtiva=null;pontosRota=0;ultimoPonto=null;
+    localStorage.removeItem('desvio-rota-ativa');statusRota();
+    alert('✅ Rota finalizada e salva. Obrigado!');
+    return;
+  }
+  carregando('Iniciando rota...');
+  const r=await api('/rest/v1/desvio_rotas',{method:'POST',headers:{Prefer:'return=representation'},
+    body:JSON.stringify({pessoa_id:pessoa.id,placa:pessoa.placa||null})});
+  carregando('');
+  if(!r.ok){alert(await erroApi(r,'Não consegui iniciar a rota. Se for a primeira vez, o rastreio precisa ser liberado no banco.'));return}
+  const dados=await r.json().catch(()=>[]);
+  if(!dados.length){alert('O banco não confirmou a rota. Tente de novo.');return}
+  rotaAtiva=dados[0];pontosRota=0;ultimoPonto=null;
+  localStorage.setItem('desvio-rota-ativa',JSON.stringify(rotaAtiva));
+  statusRota();ligarWatch();
+}
+async function retomarRota(){
+  try{rotaAtiva=JSON.parse(localStorage.getItem('desvio-rota-ativa')||'null')}catch(e){rotaAtiva=null}
+  if(rotaAtiva&&rotaAtiva.pessoa_id!==pessoa.id)rotaAtiva=null;
+  statusRota();
+  if(rotaAtiva){ligarWatch();enviarPontosFila()}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rotaAtiva){segurarTela();enviarPontosFila()}});
+
+/* Rotas na análise */
+let rotas=[];
+async function carregarRotas(){
+  if(pessoa.tipo==='motorista')return;
+  const r=await api('/rest/v1/desvio_rotas?select=*,desvio_pessoas(nome)&order=inicio.desc&limit=100');
+  const caixa=$('listaRotas');if(!caixa)return;
+  if(!r.ok){
+    caixa.innerHTML=`<div class="erro-carga">⚠️ ${esc(await erroApi(r,'Não consegui carregar as rotas.'))}<br>Se for a primeira vez, rode o arquivo rastreio-rotas.sql no Supabase.</div>`;
+    return;
+  }
+  rotas=await r.json();
+  caixa.innerHTML=rotas.length?rotas.map(rt=>`<div class="apont ${rt.status==='em_andamento'?'em_analise':'aprovado'}">
+    <div class="cabecalho" onclick="verRota('${rt.id}')">
+      <div class="avatar">${iniciais(rt.desvio_pessoas?.nome)}</div>
+      <div class="quem">
+        <div class="nome">${esc(rt.desvio_pessoas?.nome||'Motorista')}</div>
+        <div class="sub">${dataHora(rt.inicio)}${rt.fim?' → '+dataHora(rt.fim):''}${rt.placa?' · '+esc(rt.placa):''}</div>
+        <span class="pilula ${rt.status==='em_andamento'?'em_analise':'aprovado'}">${rt.status==='em_andamento'?'🔴 Em andamento':'Finalizada'}</span>
+      </div>
+      <div class="seta">🗺️</div>
+    </div></div>`).join('')
+    :'<div class="vazio"><b>Nenhuma rota ainda</b>Quando o motorista iniciar a rota no app, ela aparece aqui.</div>';
+}
+async function verRota(rotaId){
+  const rt=rotas.find(x=>x.id===rotaId);
+  carregando('Carregando trajeto...');
+  const r=await api('/rest/v1/desvio_pontos?rota_id=eq.'+rotaId+'&select=*&order=criado_em.asc&limit=5000');
+  carregando('');
+  if(!r.ok){alert(await erroApi(r,'Não consegui carregar o trajeto.'));return}
+  const pontos=await r.json();
+  mapaAberto=true;$('cardMapa').style.display='block';
+  try{await carregarLeaflet()}catch(e){alert('Não consegui carregar o mapa.');return}
+  if(!mapa){
+    mapa=L.map('mapaRota');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(mapa);
+  }
+  if(camadaRota)camadaRota.remove();
+  camadaRota=L.layerGroup().addTo(mapa);
+  $('contagemMapa').textContent=pontos.length+(pontos.length===1?' ponto':' pontos');
+  if(!pontos.length){
+    mapa.setView([-15.78,-47.93],4);
+    $('rotaResumo').textContent='Essa rota ainda não tem pontos de GPS gravados.';
+    setTimeout(()=>mapa.invalidateSize(),50);
+    $('cardMapa').scrollIntoView({behavior:'smooth'});return;
+  }
+  const coords=pontos.map(p=>[p.latitude,p.longitude]);
+  L.polyline(coords,{color:'#f26522',weight:5,opacity:.9}).addTo(camadaRota);
+  const marca=(p,rotulo)=>L.marker([p.latitude,p.longitude],{icon:L.divIcon({className:'',html:`<div class="ponto-num">${rotulo}</div>`,iconSize:[28,28],iconAnchor:[14,14]})})
+    .addTo(camadaRota).bindPopup(`<b>${rotulo==='▶'?'Início':'Fim'} da rota</b><br>${esc(rt?.desvio_pessoas?.nome||'Motorista')}<br>${dataHora(p.criado_em)}`);
+  marca(pontos[0],'▶');if(pontos.length>1)marca(pontos[pontos.length-1],'⏹');
+  mapa.fitBounds(L.latLngBounds(coords),{padding:[35,35],maxZoom:16});
+  let total=0;for(let i=1;i<pontos.length;i++)total+=distanciaKm(pontos[i-1],pontos[i]);
+  $('rotaResumo').textContent=`Rota de ${rt?.desvio_pessoas?.nome||'motorista'}: ${total.toFixed(1).replace('.',',')} km gravados, ${pontos.length} pontos, de ${dataHora(pontos[0].criado_em)} até ${dataHora(pontos[pontos.length-1].criado_em)}.`;
+  setTimeout(()=>mapa.invalidateSize(),50);
+  $('cardMapa').scrollIntoView({behavior:'smooth'});
 }
 function relatorio(){
   const lista=filtrados(),por={};
