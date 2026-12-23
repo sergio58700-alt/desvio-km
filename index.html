@@ -298,7 +298,7 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-pro2</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-pro3</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -1003,11 +1003,28 @@ async function responder(id){
 /* ---------- Listas ---------- */
 let erroCarga='';
 async function carregarApontamentos(){
-  const r=await api('/rest/v1/desvio_apontamentos?select=*,desvio_pessoas(nome,cpf)&order=criado_em.desc&limit=500');
-  if(r.ok){apontamentos=await r.json();erroCarga=''}
-  else{apontamentos=[];erroCarga=await erroApi(r,'Não consegui carregar os apontamentos.')}
+  /* Tenta do jeito completo; se a junção com pessoas ou a ordenação
+     falhar no banco, tenta jeitos mais simples antes de desistir,
+     para o registro salvo nunca ficar invisível na lista. */
+  const tentativas=[
+    '/rest/v1/desvio_apontamentos?select=*,desvio_pessoas(nome,cpf)&order=criado_em.desc&limit=500',
+    '/rest/v1/desvio_apontamentos?select=*&order=criado_em.desc&limit=500',
+    '/rest/v1/desvio_apontamentos?select=*&limit=500'
+  ];
+  let primeiroErro='';
+  for(const caminho of tentativas){
+    const r=await api(caminho);
+    if(r.ok){
+      apontamentos=await r.json();
+      apontamentos.forEach(a=>{a.criado_em=a.criado_em||a.created_at||a.atualizado_em});
+      apontamentos.sort((x,y)=>new Date(y.criado_em||0)-new Date(x.criado_em||0));
+      erroCarga='';renderMeus();renderAnalise();return true;
+    }
+    if(!primeiroErro)primeiroErro=await erroApi(r,'Não consegui carregar os apontamentos.');
+  }
+  apontamentos=[];erroCarga=primeiroErro;
   renderMeus();renderAnalise();
-  return !erroCarga;
+  return false;
 }
 function cartaoBase(a,comNome){
   return `<div class="muted">${dataHora(a.criado_em)}${comNome?' · '+esc(a.desvio_pessoas?.nome||''):''}${a.placa?' · Placa '+esc(a.placa):''}</div>
