@@ -128,6 +128,9 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
 .passo b{display:flex;align-items:center;justify-content:center;width:26px;height:26px;margin:0 auto 5px;border-radius:50%;background:var(--laranja);color:#fff;font-size:14px}
 .dica{background:rgba(242,101,34,.10);border:1px solid var(--borda);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
 .erro-carga{background:var(--erro-bg);color:var(--erro);padding:12px;border-radius:10px;margin-top:12px;font-weight:600}
+#mapaRota{height:380px;border-radius:14px;border:1px solid var(--borda);margin-top:12px;z-index:0}
+.ponto-num{background:var(--laranja);color:#fff;border:2px solid #fff;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.rota-resumo{margin-top:10px;font-weight:700}
 </style>
 </head>
 <body>
@@ -260,11 +263,22 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
           </div>
           <div class="acoes" style="margin-top:16px">
             <button class="secundario" onclick="relatorio()">📊 Relatório por motorista</button>
+            <button class="secundario" onclick="alternarMapa()">🗺️ Rota no mapa</button>
             <button class="secundario" onclick="exportarCsv()">⬇ Exportar CSV</button>
             <button class="secundario" onclick="limparFiltros()">Limpar filtros</button>
           </div>
           <div id="relatorioBox" style="margin-top:6px"></div>
         </div>
+        <div class="card" id="cardMapa" style="display:none">
+          <div class="lista-topo">
+            <h2>Rota dos apontamentos</h2>
+          <span class="contagem" id="contagemMapa"></span>
+        </div>
+        <p class="muted" style="margin:4px 0 0">Pontos na ordem em que foram apontados, ligados pela rota. Toque num ponto para ver motorista, horário, motivo e km. Use os filtros acima para ver um motorista ou período.</p>
+        <div id="mapaRota"></div>
+        <div class="rota-resumo" id="rotaResumo"></div>
+        </div>
+
         <div class="card">
           <div class="lista-topo">
             <h2>Apontamentos</h2>
@@ -298,7 +312,7 @@ html[data-theme="dark"] .pilula.recusado{color:#ff8a80}html[data-theme="dark"] .
     </div>
   </section>
 </main>
-<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-pro3</div>
+<div style="text-align:center;font-size:11px;opacity:.6;padding:8px">Desvio de KM — Maroso Transportes v2026.12.22-mapa</div>
 <div id="cameraModal" role="dialog" aria-label="Câmera do painel">
   <video id="cameraVideo" autoplay playsinline muted></video>
   <div id="cameraBarra">
@@ -1104,6 +1118,7 @@ function renderAnalise(){
   const lista=filtrados();
   $('contagemAnalise').textContent=lista.length+(lista.length===1?' apontamento':' apontamentos');
   if(erroCarga){$('listaAnalise').innerHTML=`<div class="erro-carga">⚠️ ${esc(erroCarga)}<br>Toque em Atualizar para tentar de novo.</div>`;return}
+  if(mapaAberto)desenharRota();
   $('listaAnalise').innerHTML=lista.length?lista.map(a=>{
     const km=Number(a.km_painel);
     const loc=a.latitude!=null
@@ -1178,6 +1193,61 @@ async function analisar(id,status){
   const salvoAn=await r.json().catch(()=>[]);
   if(!Array.isArray(salvoAn)||!salvoAn.length){alert('O banco não confirmou a análise. Me mande print desta mensagem.');return}
   carregarApontamentos();
+}
+let mapa=null,camadaRota=null,mapaAberto=false;
+function carregarLeaflet(){
+  return new Promise((resolve,reject)=>{
+    if(window.L)return resolve();
+    const css=document.createElement('link');css.rel='stylesheet';
+    css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+    const js=document.createElement('script');
+    js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.onload=resolve;js.onerror=reject;document.head.appendChild(js);
+  });
+}
+function distanciaKm(a,b){
+  const R=6371,rad=x=>x*Math.PI/180;
+  const dLat=rad(b.latitude-a.latitude),dLon=rad(b.longitude-a.longitude);
+  const h=Math.sin(dLat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+async function alternarMapa(){
+  mapaAberto=!mapaAberto;
+  $('cardMapa').style.display=mapaAberto?'block':'none';
+  if(mapaAberto){await desenharRota();$('cardMapa').scrollIntoView({behavior:'smooth'})}
+}
+async function desenharRota(){
+  if(!mapaAberto)return;
+  try{await carregarLeaflet()}catch(e){$('rotaResumo').textContent='Não consegui carregar o mapa. Verifique a internet e tente de novo.';return}
+  if(!mapa){
+    mapa=L.map('mapaRota');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(mapa);
+  }
+  if(camadaRota)camadaRota.remove();
+  camadaRota=L.layerGroup().addTo(mapa);
+  const pontos=filtrados()
+    .filter(a=>a.latitude!=null&&a.longitude!=null)
+    .sort((x,y)=>new Date(x.criado_em)-new Date(y.criado_em));
+  $('contagemMapa').textContent=pontos.length+(pontos.length===1?' ponto':' pontos');
+  if(!pontos.length){
+    mapa.setView([-15.78,-47.93],4);
+    $('rotaResumo').textContent='Nenhum apontamento com localização nesse filtro.';
+    setTimeout(()=>mapa.invalidateSize(),50);return;
+  }
+  const coords=pontos.map(a=>[a.latitude,a.longitude]);
+  if(coords.length>1)L.polyline(coords,{color:'#f26522',weight:4,opacity:.85}).addTo(camadaRota);
+  pontos.forEach((a,i)=>{
+    const icone=L.divIcon({className:'',html:`<div class="ponto-num">${i+1}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
+    const km=Number(a.km_painel);
+    L.marker(coords[i],{icon:icone}).addTo(camadaRota).bindPopup(
+      `<b>${i+1}. ${esc(a.desvio_pessoas?.nome||'Motorista')}</b><br>${dataHora(a.criado_em)}<br>${esc(a.motivo)}${a.placa?' · '+esc(a.placa):''}<br>${km>0?'Km '+km.toLocaleString('pt-BR'):'Km não lido'}${a.localizacao?'<br>'+esc(a.localizacao):''}`);
+  });
+  mapa.fitBounds(L.latLngBounds(coords),{padding:[35,35],maxZoom:15});
+  let total=0;for(let i=1;i<pontos.length;i++)total+=distanciaKm(pontos[i-1],pontos[i]);
+  $('rotaResumo').textContent=pontos.length>1
+    ?`Trajeto entre os pontos: ${total.toFixed(1).replace('.',',')} km em linha reta, do ponto 1 ao ${pontos.length}.`
+    :'Um ponto no mapa. Com mais apontamentos, a rota é traçada ligando os pontos.';
+  setTimeout(()=>mapa.invalidateSize(),50);
 }
 function relatorio(){
   const lista=filtrados(),por={};
